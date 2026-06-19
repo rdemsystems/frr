@@ -1,0 +1,43 @@
+name: build-deb-trixie
+
+# Builds Debian trixie (deb13) .deb packages of FRR with the local patch and
+# uploads them as a workflow artifact. Runs on the ubuntu-latest runner and
+# does the actual build inside a debian:trixie container so the packages match
+# a trixie target (e.g. rtr-01).
+
+on:
+  push:
+    branches:
+      - build/trixie-deb
+  workflow_dispatch:
+
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build .deb inside debian:trixie
+        run: |
+          docker run --rm -v "$PWD":/src -w /src debian:trixie bash -c '
+            set -eux
+            apt-get update
+            apt-get install -y --no-install-recommends \
+              git ca-certificates devscripts equivs build-essential
+            git config --global --add safe.directory /src
+            mk-build-deps -i -r -t "apt-get -y --no-install-recommends" debian/control
+            dpkg-buildpackage -b -uc -us
+            mkdir -p /src/out
+            cp ../*.deb /src/out/
+            ls -l /src/out
+          '
+
+      - name: Upload .deb artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: frr-trixie-deb
+          path: out/*.deb
+          if-no-files-found: error
